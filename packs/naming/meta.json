@@ -1,1 +1,8 @@
-{"tier": "verified"}
+{
+  "tier": "verified",
+  "deprecated": {
+    "since": "2026-12-03",
+    "replaced-by": "design",
+    "note": "names are now calculated by derived fields in each pack; the environment code and its rule moved to design"
+  }
+}
