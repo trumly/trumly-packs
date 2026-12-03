@@ -3,7 +3,7 @@
 `trumly.wasm` is the trumly engine compiled for WebAssembly, so a pack is checked here by the same code the trumly command line uses.
 
 - Source: `crates/wasm` in the [trumly-spec](https://github.com/trumly/trumly-spec) repository (Apache-2.0), built with `scripts/build-wasm.sh`.
-- Built from trumly-spec commit: `c24ded36dc90768426d9bb35ddad69a0f5e3a0d5`
-- SHA-256: `dfbde0f524eece57ca3442825b06d857aa24e3b547557f3c71aec89f929544cc`
+- Built from trumly-spec commit: `1d07f72dda28b39f8c6e0383971a7f77ba4345cf`
+- SHA-256: `3621cede041fe9d967cd14c2de53a7b5053cfd268689db8cf34f2ad96ebb4b86`
 
 To verify: build trumly-spec at that commit and compare `shasum -a 256 dist/trumly.wasm`. `tests/vendor.test.mjs` fails if this file and the sha above disagree, so the record cannot drift silently.

@@ -1,0 +1,18 @@
+---
+id: derived-aws-name-db
+type: derived
+title: AWS database handle
+fields:
+  name: aws-handle-db
+  field-name: handle
+  label: AWS database handle
+  template: '{details/short-name}-{details/runs-in/code}-{details/runs-in/in-region/short}-db'
+  applies_to:
+    type: cloud-service
+    kind: database
+  enabled: true
+links:
+- type: details
+  to: names-aws
+---
+The workload short name, the environment code, the region short code and `db`, all read from the design node this cloud service details. Set `short-name` on the component or datastore, `code` on the environment and `short` on the region. Every cloud service of kind database gets this one.

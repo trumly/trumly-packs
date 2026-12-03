@@ -23,7 +23,10 @@
           "id": "environment",
           "type": "environment",
           "title": "Production",
-          "plane": "dsn--design"
+          "plane": "dsn--design",
+          "fields": {
+            "code": "prd"
+          }
         },
         {
           "id": "namespace-exact",
@@ -58,22 +61,6 @@
             {
               "to": "cluster",
               "type": "belongs-to"
-            }
-          ]
-        },
-        {
-          "id": "token-prd",
-          "type": "name-token",
-          "title": "prd",
-          "plane": "nam--names",
-          "fields": {
-            "slot": "env",
-            "value": "prd"
-          },
-          "links": [
-            {
-              "to": "environment",
-              "type": "stands-for"
             }
           ]
         }
