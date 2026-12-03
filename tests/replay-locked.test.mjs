@@ -5,7 +5,9 @@
 //
 // A test file is replayed against an older version only when the rule in it is the same rule there: the same text, apart
 // from the version in its `pack:` tag. A case is skipped when it uses a type the older version does not have yet. A rule that
-// changed, or one the older version did not have, is not replayed: its behaviour is the newest version's to prove.
+// changed, or one the older version did not have, is not replayed: its behaviour is the newest version's to prove. Nor is a rule
+// that reads a calculated value (a derived field such as `handle`) whose definition changed between the versions, because the
+// same nodes then calculate differently and the newest version's test no longer describes the older one.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -44,6 +46,25 @@ const typesOf = files =>
       .map(t => t.match(/^id: .*\ntype: type\n[\s\S]*?^ {2}name: (.+)$/m)?.[1])
       .filter(Boolean)
   );
+/** the names of the derived fields whose definition differs between two versions' files (added, removed or changed) */
+const changedDerived = (then, now) => {
+  const defs = files =>
+    Object.fromEntries(
+      Object.entries(files)
+        .filter(([, x]) => /^type: derived$/m.test(x))
+        .map(([f, x]) => [f, x])
+    );
+  const [a, b] = [defs(then), defs(now)];
+  const out = new Set();
+  for (const f of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    if (a[f] !== undefined && b[f] !== undefined && same(a[f]) === same(b[f])) continue;
+    for (const x of [a[f], b[f]].filter(Boolean)) {
+      const m = x.match(/^ {2}field-name: (.+)$/m) ?? x.match(/^ {2}name: (.+)$/m);
+      if (m) out.add(m[1].trim());
+    }
+  }
+  return out;
+};
 const statusOf = (out, rule, id) => out.results.find(r => r.rule === rule && r.node === id)?.status ?? 'not checked';
 
 for (const pack of packNames().sort()) {
@@ -55,12 +76,14 @@ for (const pack of packNames().sort()) {
     const then = nodeFiles(pack, version);
     const now = nodeFiles(pack, latest);
     const newTypes = [...typesOf(now)].filter(t => !typesOf(then).has(t));
+    const recalculated = changedDerived(then, now);
     for (const f of readdirSync(dir)
       .filter(f => f.endsWith('.json'))
       .sort()) {
       const t = JSON.parse(readFileSync(join(dir, f), 'utf8'));
       const file = `${t.rule}.md`;
       if (!then[file] || !now[file] || same(then[file]) !== same(now[file])) continue;
+      if ([...recalculated].some(name => new RegExp(`\\b${name}\\b`).test(now[file]))) continue;
       test(`${pack}@${version} replays tests/${f}`, () => {
         for (const c of t.cases) {
           if (c.nodes.some(x => newTypes.includes(x.type))) continue;
@@ -75,6 +98,19 @@ for (const pack of packNames().sort()) {
     }
   }
 }
+
+test('a derived field whose definition changed is found', () => {
+  const d = (n, tpl, v) =>
+    `---\nid: d\ntype: derived\nfields:\n  name: x\n  field-name: ${n}\n  template: '${tpl}'\n  pack: a@${v}\n---\n`;
+  assert.deepEqual(
+    [...changedDerived({ 'd.md': d('handle', '{a}', '1.0.0') }, { 'd.md': d('handle', '{b}', '1.1.0') })],
+    ['handle']
+  );
+  assert.deepEqual(
+    [...changedDerived({ 'd.md': d('handle', '{a}', '1.0.0') }, { 'd.md': d('handle', '{a}', '1.1.0') })],
+    []
+  );
+});
 
 test('a rule that changed between versions is not replayed', () => {
   assert.notEqual(same('  pack: a@1.0.0\n  max: 1\n'), same('  pack: a@1.1.0\n  max: 2\n'));
