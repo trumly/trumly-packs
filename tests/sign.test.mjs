@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, verify } from 'node:crypto';
-import { readPrivateKey, signPacks, signedText } from '../scripts/sign.mjs';
+import { KEYS, readPrivateKey, signPacks, signedText } from '../scripts/sign.mjs';
 
 const pair = () => generateKeyPairSync('ed25519');
 const parse = text => JSON.parse(text);
@@ -34,4 +34,10 @@ test('the key can be a PEM or a base64 PEM, and a missing key refuses', () => {
     );
   }
   assert.throws(() => readPrivateKey(''), /refusing to publish unsigned/);
+});
+
+test('staging has its own key and public key file, never the production ones', () => {
+  assert.notEqual(KEYS.stg.env, KEYS.prd.env);
+  assert.notEqual(KEYS.stg.pem, KEYS.prd.pem);
+  assert.throws(() => readPrivateKey('', KEYS.stg.env), /TRUMLY_PACKS_STG_SIGNING_KEY is not set/);
 });

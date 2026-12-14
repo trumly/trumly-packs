@@ -29,9 +29,12 @@ export interface Pack {
   enriches: string[];
   /** one sentence on when to reach for the pack */
   useWhen: string;
-  /** the pattern (a folder under `patterns/`) to lift as "another one" when the pack is used many times in a project */
+  /**
+   * Deprecated (December 2026): `default-pattern` in older manifests. Still read, because published versions never change: as the
+   * starter when `starter-patterns` is empty, and as a pattern that can be added again (`repeatable`). See `startersOf`.
+   */
   defaultPattern?: string;
-  /** the patterns (folders under `patterns/`) offered with "Include starter patterns" when the pack is added; the default pattern alone when this is empty */
+  /** the patterns (folders under `patterns/`) offered with "Include starter patterns" when the pack is added, as the manifest says */
   starterPatterns: string[];
   /** the short prefix of every node id this pack provides: `<namespace>--<local id>` */
   namespace: string;
@@ -64,6 +67,8 @@ export interface Sample {
   /** patterns only: the node the rest hangs from, and the id prefix used on insert */
   root?: string;
   prefix?: string;
+  /** patterns only: a project may have many of it (a flow per scenario, a service per service), so tools offer to add another */
+  repeatable: boolean;
   /** the nodes, the manifest left out */
   nodes: NodeJson[];
 }
@@ -196,6 +201,9 @@ export async function packFromTexts(label: string, allItems: [string, string][],
     if (n.type !== 'pack' && n.fields.pack !== tag)
       throw new Error(`${label}: node '${n.id}' must have fields.pack: ${tag}`);
   const samples = await readSamples(label, sampleFiles, read);
+  const defaultPattern = str(manifest.fields['default-pattern'])?.trim() || undefined;
+  // an older manifest's default-pattern was the one to add again: it still is
+  for (const s of samples) if (s.kind === 'pattern' && s.name === defaultPattern) s.repeatable = true;
   return {
     name,
     version,
@@ -208,7 +216,7 @@ export async function packFromTexts(label: string, allItems: [string, string][],
     role: str(manifest.fields.role) ?? 'enrichment',
     enriches: strs(manifest.fields.enriches),
     useWhen: str(manifest.fields['use-when']) ?? '',
-    defaultPattern: str(manifest.fields['default-pattern'])?.trim() || undefined,
+    defaultPattern,
     starterPatterns: strs(manifest.fields['starter-patterns']),
     requires: strs(manifest.fields.requires),
     optional: strs(manifest.fields.optional),
@@ -241,6 +249,9 @@ async function readSamples(label: string, items: [string, string][], read: ReadN
     if (usage !== 'starter' && usage !== 'inspiration')
       throw new Error(`${label}/${folder}/${kind}.md: use must be starter or inspiration`);
     const rest = nodes.filter(n => n.id !== kind);
+    const rep = manifest.fields.repeatable;
+    if (rep !== undefined && typeof rep !== 'boolean')
+      throw new Error(`${label}/${folder}/${kind}.md: repeatable must be true or false`);
     const root = str(manifest.fields.root);
     if (kind === 'pattern' && (!root || !rest.some(n => n.id === root)))
       throw new Error(`${label}/${folder}/pattern.md: root must name one of the pattern's nodes`);
@@ -254,6 +265,7 @@ async function readSamples(label: string, items: [string, string][], read: ReadN
       optional: strs(manifest.fields.optional),
       root,
       prefix: str(manifest.fields.prefix),
+      repeatable: kind === 'pattern' && rep === true,
       nodes: rest
     });
   }
@@ -283,11 +295,20 @@ export function sampleProblems(all: Pack[]): Problem[] {
   return out;
 }
 
+/** The patterns to offer when the pack is added: `starter-patterns`, or, in an older manifest without them, its `default-pattern`. */
+export const startersOf = (p: Pack): string[] =>
+  (p.starterPatterns.length ? p.starterPatterns : p.defaultPattern ? [p.defaultPattern] : []).filter(n =>
+    p.samples.some(s => s.kind === 'pattern' && s.name === n)
+  );
+/** The patterns a project may have many of, offered as "add another". */
+export const repeatableOf = (p: Pack): Sample[] => p.samples.filter(s => s.kind === 'pattern' && s.repeatable);
+
 /** The lightweight view of a pack's samples: enough to list and choose from. */
 export function samplesOf(p: Pack) {
+  const starters = new Set(startersOf(p));
   return p.samples.map(s => ({
-    default: s.kind === 'pattern' && s.name === p.defaultPattern,
     kind: s.kind,
+    ...(s.kind === 'pattern' ? { repeatable: s.repeatable, starter: starters.has(s.name) } : {}),
     name: s.name,
     title: s.title,
     description: s.description,
@@ -369,6 +390,11 @@ function manifestProblems(all: Pack[], p: Pack, push: (severity: Problem['severi
     push(
       'error',
       `default-pattern names “${p.defaultPattern}”, which is not one of its patterns (a folder under patterns/).`
+    );
+  else if (p.defaultPattern)
+    push(
+      'warning',
+      `default-pattern is deprecated. List “${p.defaultPattern}” in starter-patterns if it should come with the pack, and give the pattern repeatable: true if a project can have many of it.`
     );
   for (const s of p.starterPatterns)
     if (!p.samples.some(x => x.kind === 'pattern' && x.name === s))
