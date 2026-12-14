@@ -10,14 +10,14 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkLibrary, loadRegistry } from '../lib/registry.mjs';
 import { suspicious } from './agent-text.mjs';
-import { channelOf } from './publish.mjs';
+import { forStaging } from './publish.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const update = process.argv.includes('--update-lock'),
   pack = process.argv.includes('--pack'),
-  // CI (Vercel included) insists every version is locked, except the staging registry's build (the `stg` branch), which is
-  // where versions are tried before they are locked
-  strict = process.argv.includes('--strict') || (!!process.env.CI && channelOf() !== 'stg');
+  // CI (Vercel and GitHub Actions) insists every version is locked, except for staging (the `stg` branch, or a pull request
+  // into it), which is where versions are tried before they are locked
+  strict = process.argv.includes('--strict') || (!!process.env.CI && !forStaging());
 const { versions, errors } = await loadRegistry(root);
 errors.push(...checkLibrary(versions).errors);
 

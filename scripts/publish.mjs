@@ -30,6 +30,14 @@ export function channelOf(env = process.env) {
   return null;
 }
 
+/**
+ * Whether this run builds for staging, where versions are tried before they are locked: the stg build on Vercel, or a GitHub
+ * Actions run for a pull request into `stg` or a push to it. Anything aimed at main still needs every version locked.
+ */
+export function forStaging(env = process.env) {
+  return channelOf(env) === 'stg' || env.GITHUB_BASE_REF === 'stg' || env.GITHUB_REF === 'refs/heads/stg';
+}
+
 /** `put` is the Blob client's function; it is passed in so this can be tested without a network. */
 export async function publish(file, put, channel = 'prd') {
   const body = readFileSync(file);
