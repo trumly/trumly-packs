@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { publish, publishSigned, redeploy, PATHNAME } from '../scripts/publish.mjs';
+import { channelOf, publish, publishSigned, redeploy, PATHNAME } from '../scripts/publish.mjs';
 
 const file = n => {
   const f = join(mkdtempSync(join(tmpdir(), 'pub-')), 'packs.tgz');
@@ -71,4 +71,27 @@ test('publishSigned uploads the signature first, then the archive', async () => 
     return { pathname: path };
   });
   assert.deepEqual(order, ['packs/packs.tgz.sig', 'packs/packs.tgz']);
+});
+
+test('stg publishes beside prd, never over it', async () => {
+  const f = file(500);
+  writeFileSync(`${f}.sig`, 'x'.repeat(90));
+  const order = [];
+  await publishSigned(f, async path => (order.push(path), { pathname: path }), 'stg');
+  assert.deepEqual(order, ['stg/packs.tgz.sig', 'stg/packs.tgz']);
+});
+test('only production (main) publishes to prd, and only a preview of stg to stg', () => {
+  assert.equal(channelOf({ VERCEL_ENV: 'production', VERCEL_GIT_COMMIT_REF: 'main' }), 'prd');
+  assert.equal(channelOf({ VERCEL_ENV: 'preview', VERCEL_TARGET_ENV: 'stg', VERCEL_GIT_COMMIT_REF: 'stg' }), 'stg');
+  assert.equal(channelOf({ VERCEL_ENV: 'preview', VERCEL_TARGET_ENV: 'staging', VERCEL_GIT_COMMIT_REF: 'stg' }), 'stg');
+  // a plain preview of a branch called stg (a fork's pull request, say) is not the stg environment
+  assert.equal(channelOf({ VERCEL_ENV: 'preview', VERCEL_TARGET_ENV: 'preview', VERCEL_GIT_COMMIT_REF: 'stg' }), null);
+  assert.equal(channelOf({ VERCEL_ENV: 'preview', VERCEL_GIT_COMMIT_REF: 'stg' }), null);
+  assert.equal(channelOf({ VERCEL_ENV: 'preview', VERCEL_TARGET_ENV: 'stg', VERCEL_GIT_COMMIT_REF: 'other' }), null);
+  assert.equal(channelOf({ VERCEL_ENV: 'preview', VERCEL_GIT_COMMIT_REF: 'other' }), null);
+  assert.equal(channelOf({ VERCEL_ENV: 'development', VERCEL_GIT_COMMIT_REF: 'stg' }), null);
+  assert.equal(channelOf({}), null);
+});
+test('the stg hook is named in its messages', async () => {
+  assert.match(await redeploy('', fetch, undefined, 'SPEC_STG_DEPLOY_HOOK'), /SPEC_STG_DEPLOY_HOOK is not set/);
 });
