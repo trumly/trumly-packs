@@ -10,11 +10,14 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkLibrary, loadRegistry } from '../lib/registry.mjs';
 import { suspicious } from './agent-text.mjs';
+import { forStaging } from './publish.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const update = process.argv.includes('--update-lock'),
   pack = process.argv.includes('--pack'),
-  strict = process.argv.includes('--strict') || !!process.env.CI;
+  // CI (Vercel and GitHub Actions) insists every version is locked, except for staging (the `stg` branch, or a pull request
+  // into it), which is where versions are tried before they are locked
+  strict = process.argv.includes('--strict') || (!!process.env.CI && !forStaging());
 const { versions, errors } = await loadRegistry(root);
 errors.push(...checkLibrary(versions).errors);
 
@@ -59,13 +62,15 @@ if (added.length && !update) {
     );
     process.exit(1);
   }
-  // not an error while working: the release locks them, and until then they can still change
+  // not an error while working: the release locks them, and until then they can still change. Packed as they are for staging,
+  // with the lock unchanged, so the archive says which versions are not locked
   console.log(`${versions.length} pack version(s) checked; unreleased, so not locked yet: ${added.join(', ')}.`);
-  process.exit(0);
+  if (!pack) process.exit(0);
+} else {
+  if (added.length)
+    writeFileSync(lockPath, JSON.stringify(Object.fromEntries(Object.entries(next).sort()), null, 2) + '\n');
+  console.log(`${versions.length} pack version(s) checked${added.length ? `, ${added.length} locked` : ''}.`);
 }
-if (added.length)
-  writeFileSync(lockPath, JSON.stringify(Object.fromEntries(Object.entries(next).sort()), null, 2) + '\n');
-console.log(`${versions.length} pack version(s) checked${added.length ? `, ${added.length} locked` : ''}.`);
 
 if (pack) {
   mkdirSync(join(root, 'dist'), { recursive: true });
